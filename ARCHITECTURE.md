@@ -409,3 +409,39 @@ interface DarkroomEngine {
     ): Result<Uri>
 }
 ```
+
+---
+
+## 3. UI Layer & 120 Hz Rendering Architecture (`com.andres.framedultra.ui`)
+
+### 3.1 Minimalist Optical Instrument Palette (`ui/theme/FramedTheme.kt`)
+- **Obsidian Background:** `#0A0A0B`
+- **Smoked Glass Surface:** `#CC141416` with `1.dp` border `#26FFFFFF`
+- **Leica Amber Accent:** `#D4AF37`
+- **Lock Emerald Confirmation:** `#10B981`
+- **Bone White Primary Text:** `#F5F5F4` / **Muted Silver:** `#9CA3AF`
+- **Tabular Monospace (`tnum`):** Applied to all live telemetry, focal labels, EV, latency, and darkroom slider readouts.
+
+### 3.2 Navigation & Shared State (`ui/FramedAppViewModel.kt`)
+```kotlin
+sealed interface AppRoute {
+    data object Viewfinder : AppRoute
+    data object Settings : AppRoute
+    data class Darkroom(val photoUri: Uri, val exif: ExifSnapshot?) : AppRoute
+}
+```
+- Coordinates `OpticalCameraController`, `GeminiDirectorEngine`, `SpatialGuidanceEngine`, and `SettingsRepository`.
+- Connects progressive auto-zoom (`recommendedLiveZoom`) and optional auto-shoot (`LockState.LOCKED` + `autoShootEnabled`).
+
+### 3.3 Screens
+- **120 Hz Viewfinder (`ui/viewfinder/ViewfinderScreen.kt`, `TacticalOverlays.kt`):**
+  - `HorizonAndGridCanvas` and `TacticalReticle3DCanvas` read `GuidanceState` strictly inside `Canvas` DrawScopes via snapshot-backed lambdas, avoiding composable recompositions at 120 Hz.
+  - States: `FREE` (horizon + optional 15% grid), `SCANNING` (golden optical sweep), `SELECTION` (3 L-corner boxes mapped to `PreviewView` bounds; tapping one dims others to 20% and enters `GUIDANCE`), `GUIDANCE` (3D reticle, offscreen edge arrow, amber-to-emerald interpolation, 80 ms black shutter flash).
+  - Bottom focal rail (`14 · 23 · 35 · 70 · 100 · 200`), tap-to-focus + vertical EV drag gesture, last photo thumbnail (`Dispatchers.IO`), Leica double-ring shutter, and `✨` AI Director trigger.
+- **Settings (`ui/settings/SettingsScreen.kt`):**
+  - Masked Gemini API key field + quick clipboard paste into DataStore.
+  - `"Detectar modelos Gemini 4"` with latency readout in `ms`, visual tier badges (`Hydrogen/Neon` fast vs `Carbon` precision), manual fallback ID field, and `DirectorStyle` selector.
+- **Tactile Darkroom (`ui/darkroom/DarkroomScreen.kt`, `OpticalRulerSlider.kt`):**
+  - Live AGSL `RuntimeShader` preview via `Modifier.graphicsLayer { renderEffect = ... }` + live editorial frame preview (`NONE`, `GALLERY_WHITE`, `OBSIDIAN_FOLIO`).
+  - Press-and-hold Before/After comparison (`"ORIGINAL"` badge).
+  - Film presets + `.cube` SAF import (`ActivityResultContracts.OpenDocument`), photographic ruler sliders with haptic zero-crossing and double-tap reset, full-res export (`Guardar`), and `FileProvider` sharing (`Compartir`).

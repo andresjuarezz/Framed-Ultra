@@ -24,6 +24,20 @@ class AndroidDarkroomEngine(
 ) : DarkroomEngine {
 
     private val appContext = context.applicationContext
+    private var cachedLutRef: CubeLut3D? = null
+    private var cachedLutStrip: Bitmap? = null
+
+    private fun getOrBuildLutStrip(activeLut: CubeLut3D?): Bitmap? {
+        if (activeLut == null) return null
+        val existing = cachedLutStrip
+        if (cachedLutRef === activeLut && existing != null && !existing.isRecycled) {
+            return existing
+        }
+        val built = activeLut.to2DStripBitmap()
+        cachedLutRef = activeLut
+        cachedLutStrip = built
+        return built
+    }
 
     override fun buildAgslRuntimeShader(
         params: DarkroomParams,
@@ -32,7 +46,7 @@ class AndroidDarkroomEngine(
         seed: Float,
         activeLut: CubeLut3D?
     ): RuntimeShader {
-        val lutStrip = activeLut?.to2DStripBitmap()
+        val lutStrip = getOrBuildLutStrip(activeLut)
         return AgslDarkroomShader.createShader(
             params = params,
             width = width,
