@@ -85,7 +85,8 @@ import kotlin.math.abs
 fun ViewfinderScreen(
     viewModel: FramedAppViewModel,
     hasCameraPermission: Boolean,
-    onRequestCameraPermission: () -> Unit
+    onRequestCameraPermission: () -> Unit,
+    onOpenAppSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -234,6 +235,7 @@ fun ViewfinderScreen(
         } else {
             CameraPermissionFallback(
                 onGrantClick = onRequestCameraPermission,
+                onOpenSystemSettings = onOpenAppSettings,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -725,6 +727,7 @@ private fun AiScanActionButton(
 @Composable
 private fun CameraPermissionFallback(
     onGrantClick: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     SmokedGlassPill(
@@ -738,29 +741,44 @@ private fun CameraPermissionFallback(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Permiso de cámara requerido",
+                text = "Permiso de cámara denegado",
                 style = FramedTypography.InstrumentLabel,
                 color = FramedColors.BoneWhite,
                 fontSize = 15.sp
             )
             Text(
-                text = "Framed Ultra necesita acceso directo a la óptica Leica para mostrar el visor táctico.",
+                text = "Framed Ultra necesita acceso a la cámara Leica para mostrar el visor táctico. Si lo rechazaste antes en HyperOS, ábrelo en Ajustes.",
                 style = FramedTypography.TabularMicro,
                 color = FramedColors.MutedSilver
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = FramedColors.LeicaAmber,
-                modifier = Modifier.clickable(onClick = onGrantClick)
-            ) {
-                Text(
-                    text = "Conceder permiso",
-                    style = FramedTypography.InstrumentLabel,
-                    color = FramedColors.ObsidianBg,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = FramedColors.LeicaAmber,
+                    modifier = Modifier.clickable(onClick = onGrantClick)
+                ) {
+                    Text(
+                        text = "Conceder permiso",
+                        style = FramedTypography.InstrumentLabel,
+                        color = FramedColors.ObsidianBg,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = FramedColors.SmokedGlass,
+                    border = BorderStroke(1.dp, FramedColors.GlassBorder),
+                    modifier = Modifier.clickable(onClick = onOpenSystemSettings)
+                ) {
+                    Text(
+                        text = "Abrir Ajustes",
+                        style = FramedTypography.InstrumentLabel,
+                        color = FramedColors.BoneWhite,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             }
         }
     }

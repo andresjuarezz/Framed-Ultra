@@ -10,6 +10,7 @@ local.properties
 *.iml
 *.hprof
 *.jks
+*.p12
 *.keystore
 keystore.properties
 

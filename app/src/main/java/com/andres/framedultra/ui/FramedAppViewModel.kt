@@ -226,15 +226,18 @@ class FramedAppViewModel(
             }
 
             val cam = telemetry.value
-            val scanResult = directorEngine.analyzeScene(
-                frameBitmap = previewBitmap,
-                rotationDegrees = 0,
-                currentZoomRatio = cam.zoomRatio,
-                maxZoomRatio = cam.maxZoomRatio,
-                settings = settings.value
-            )
-            if (!previewBitmap.isRecycled) {
-                previewBitmap.recycle()
+            val scanResult = try {
+                directorEngine.analyzeScene(
+                    frameBitmap = previewBitmap,
+                    rotationDegrees = 0,
+                    currentZoomRatio = cam.zoomRatio,
+                    maxZoomRatio = cam.maxZoomRatio,
+                    settings = settings.value
+                )
+            } finally {
+                if (!previewBitmap.isRecycled) {
+                    previewBitmap.recycle()
+                }
             }
 
             _viewfinderState.update {
@@ -358,7 +361,7 @@ class FramedAppViewModel(
                         isDiscovering = false,
                         lastLatencyMs = latencyMs,
                         connectionSuccess = false,
-                        connectionMessage = "Sin conexión o llave inválida (${err.message ?: "error"})"
+                        connectionMessage = com.andres.framedultra.ai.Gemini4DirectorEngine.formatSpanishError(err)
                     )
                 }
             }

@@ -1,8 +1,11 @@
 package com.andres.framedultra
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enableHighestRefreshRate()
 
         setContent {
             FramedUltraTheme {
@@ -90,6 +94,14 @@ class MainActivity : ComponentActivity() {
                             hasCameraPermission = hasCameraPermission,
                             onRequestCameraPermission = {
                                 permissionLauncher.launch(Manifest.permission.CAMERA)
+                            },
+                            onOpenAppSettings = {
+                                startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", packageName, null)
+                                    )
+                                )
                             }
                         )
                     }
@@ -108,6 +120,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            spatialGuidanceEngine.startSensorTracking()
+        }
+    }
+
+    override fun onPause() {
+        spatialGuidanceEngine.stopSensorTracking()
+        super.onPause()
+    }
+
+    private fun enableHighestRefreshRate() {
+        val currentDisplay = display ?: return
+        val maxMode = currentDisplay.supportedModes.maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = maxMode.modeId
+            preferredRefreshRate = maxMode.refreshRate
         }
     }
 }

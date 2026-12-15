@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-debug-apk:
+  build-apks:
     runs-on: ubuntu-latest
 
     steps:
@@ -23,15 +23,57 @@ jobs:
       - name: Set up Gradle & Cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare Release Keystore (Permanent Secret or Ephemeral)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KS_FILE="$RUNNER_TEMP/framed-release.p12"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using permanent release keystore from GitHub Secrets"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+            echo "FRAMED_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "FRAMED_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "FRAMED_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "FRAMED_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "No KEYSTORE_BASE64 secret found; generating ephemeral release keystore"
+            EPHEMERAL_PASS="framed-ultra-ephemeral-ci"
+            keytool -genkeypair \
+              -v \
+              -keystore "$KS_FILE" \
+              -storetype PKCS12 \
+              -storepass "$EPHEMERAL_PASS" \
+              -alias "framedultra" \
+              -keypass "$EPHEMERAL_PASS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 3650 \
+              -dname "CN=Framed Ultra, O=FramedUltra, C=MX"
+            echo "FRAMED_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "FRAMED_KEYSTORE_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+            echo "FRAMED_KEY_ALIAS=framedultra" >> "$GITHUB_ENV"
+            echo "FRAMED_KEY_PASSWORD=$EPHEMERAL_PASS" >> "$GITHUB_ENV"
+          fi
+
       - name: Ensure gradlew is executable
         run: chmod +x gradlew
 
-      - name: Run unit tests & build Debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+      - name: Run unit tests & build Debug + Release APKs
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: framed-ultra-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: framed-ultra-release
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

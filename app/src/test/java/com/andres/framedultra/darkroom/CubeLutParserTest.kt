@@ -33,6 +33,25 @@ class CubeLutParserTest {
         assertEquals("Neutral Identity", lut.title)
         assertEquals(2, lut.size)
 
+        // Verify all 8 corners of the identity 3D LUT cube
+        val corners = listOf(0f, 1f)
+        for (r in corners) {
+            for (g in corners) {
+                for (b in corners) {
+                    val out = lut.sample(r, g, b)
+                    assertEquals(r, out[0], 0.001f)
+                    assertEquals(g, out[1], 0.001f)
+                    assertEquals(b, out[2], 0.001f)
+                }
+            }
+        }
+
+        // Verify exact center and asymmetric interior point
+        val center = lut.sample(0.5f, 0.5f, 0.5f)
+        assertEquals(0.5f, center[0], 0.001f)
+        assertEquals(0.5f, center[1], 0.001f)
+        assertEquals(0.5f, center[2], 0.001f)
+
         val mid = lut.sample(0.25f, 0.50f, 0.75f)
         assertEquals(0.25f, mid[0], 0.001f)
         assertEquals(0.50f, mid[1], 0.001f)

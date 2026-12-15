@@ -141,6 +141,8 @@ class AndroidDarkroomEngine(
         val w = source.width.coerceAtLeast(1)
         val h = source.height.coerceAtLeast(1)
         val lutStrip = activeLut?.to2DStripBitmap()
+        var imageReader: ImageReader? = null
+        var renderer: android.graphics.HardwareRenderer? = null
 
         return try {
             val shader = AgslDarkroomShader.createShader(
@@ -160,14 +162,14 @@ class AndroidDarkroomEngine(
                 endRecording()
             }
 
-            val imageReader = ImageReader.newInstance(
+            imageReader = ImageReader.newInstance(
                 w,
                 h,
                 PixelFormat.RGBA_8888,
                 1,
                 HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
             )
-            val renderer = android.graphics.HardwareRenderer().apply {
+            renderer = android.graphics.HardwareRenderer().apply {
                 setSurface(imageReader.surface)
                 setContentRoot(renderNode)
                 createRenderRequest().setWaitForPresent(true).syncAndDraw()
@@ -196,14 +198,13 @@ class AndroidDarkroomEngine(
                 null
             }
 
-            renderer.destroy()
-            imageReader.close()
-            lutStrip?.recycle()
-
             resultBitmap ?: source.copy(Bitmap.Config.ARGB_8888, false)
         } catch (_: Throwable) {
-            lutStrip?.recycle()
             source.copy(Bitmap.Config.ARGB_8888, false)
+        } finally {
+            runCatching { renderer?.destroy() }
+            runCatching { imageReader?.close() }
+            runCatching { if (lutStrip != null && !lutStrip.isRecycled) lutStrip.recycle() }
         }
     }
 

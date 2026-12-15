@@ -36,8 +36,6 @@ class Gemini4DirectorEngine(
         settings: AppSettings
     ): DirectorScanResult {
         val startMs = System.currentTimeMillis()
-        val modelToUse = settings.effectiveModelId
-
         if (settings.apiKey.isBlank()) {
             val fallback = OfflineFallbackDirector.generateFallbackCandidates(
                 frameBitmap = frameBitmap,
@@ -50,11 +48,46 @@ class Gemini4DirectorEngine(
                 modelUsed = "offline-director",
                 usedOfflineFallback = true,
                 latencyMs = System.currentTimeMillis() - startMs,
-                warningMessage = "API key not configured in Settings. Showing offline compositional guides."
+                warningMessage = "API key vacía: pega tu llave en Ajustes. Mostrando guías sin conexión."
             )
         }
 
         val compressed = FrameCompressor.compressFrame(frameBitmap, rotationDegrees)
+        return analyzeCompressedScene(
+            base64Jpeg = compressed.base64Jpeg,
+            currentZoomRatio = currentZoomRatio,
+            maxZoomRatio = maxZoomRatio,
+            settings = settings,
+            fallbackBitmap = frameBitmap,
+            startMs = startMs
+        )
+    }
+
+    internal suspend fun analyzeCompressedScene(
+        base64Jpeg: String,
+        currentZoomRatio: Float,
+        maxZoomRatio: Float,
+        settings: AppSettings,
+        fallbackBitmap: Bitmap? = null,
+        startMs: Long = System.currentTimeMillis()
+    ): DirectorScanResult {
+        val modelToUse = settings.effectiveModelId
+        if (settings.apiKey.isBlank()) {
+            val fallback = OfflineFallbackDirector.generateFallbackCandidates(
+                frameBitmap = fallbackBitmap,
+                currentZoomRatio = currentZoomRatio,
+                maxZoomRatio = maxZoomRatio,
+                style = settings.directorStyle
+            )
+            return DirectorScanResult(
+                candidates = fallback,
+                modelUsed = "offline-director",
+                usedOfflineFallback = true,
+                latencyMs = System.currentTimeMillis() - startMs,
+                warningMessage = "API key vacía: pega tu llave en Ajustes. Mostrando guías sin conexión."
+            )
+        }
+
         val systemPrompt = buildSystemPrompt(settings.directorStyle)
         val userPrompt = buildUserPrompt(currentZoomRatio, maxZoomRatio, settings.directorStyle)
 
@@ -63,12 +96,12 @@ class Gemini4DirectorEngine(
             modelId = modelToUse,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
-            base64Jpeg = compressed.base64Jpeg
+            base64Jpeg = base64Jpeg
         )
 
         val rawJson = apiResult.getOrElse { error ->
             val fallback = OfflineFallbackDirector.generateFallbackCandidates(
-                frameBitmap = frameBitmap,
+                frameBitmap = fallbackBitmap,
                 currentZoomRatio = currentZoomRatio,
                 maxZoomRatio = maxZoomRatio,
                 style = settings.directorStyle
@@ -78,14 +111,14 @@ class Gemini4DirectorEngine(
                 modelUsed = modelToUse,
                 usedOfflineFallback = true,
                 latencyMs = System.currentTimeMillis() - startMs,
-                warningMessage = "Network or Gemini API error (${error.message ?: "unavailable"}). Using offline director."
+                warningMessage = formatSpanishError(error)
             )
         }
 
         val parsedCandidates = parseAndNormalizeCandidates(
             rawJson = rawJson,
             maxZoomRatio = maxZoomRatio,
-            fallbackBitmap = frameBitmap,
+            fallbackBitmap = fallbackBitmap,
             currentZoomRatio = currentZoomRatio,
             style = settings.directorStyle
         )
@@ -96,6 +129,27 @@ class Gemini4DirectorEngine(
             usedOfflineFallback = false,
             latencyMs = System.currentTimeMillis() - startMs
         )
+    }
+
+    companion object {
+        const val REQUIRED_FRAMING_COUNT = 3
+
+        fun formatSpanishError(error: Throwable): String {
+            if (error is GeminiApiException) {
+                return when {
+                    error.httpCode == 401 || error.httpCode == 403 ->
+                        "API key inválida o sin permiso (HTTP ${error.httpCode}). Revísala en Ajustes."
+                    error.httpCode == 429 ->
+                        "Cuota de Gemini agotada (HTTP 429). Espera unos segundos o cambia de modelo."
+                    error.httpCode != null ->
+                        "Error del servidor Gemini (HTTP ${error.httpCode}). Usando modo sin conexión."
+                    error.isNetworkError ->
+                        "Sin conexión a internet. Usando Director sin conexión."
+                    else -> "Error al consultar Gemini. Usando Director sin conexión."
+                }
+            }
+            return "Sin conexión a internet o error de red. Usando Director sin conexión."
+        }
     }
 
     internal fun parseAndNormalizeCandidates(
@@ -206,8 +260,4 @@ class Gemini4DirectorEngine(
         Director style: ${style.displayName}.
         Return exactly 3 hidden framing objects in strict JSON array format.
     """.trimIndent()
-
-    companion object {
-        const val REQUIRED_FRAMING_COUNT = 3
-    }
 }

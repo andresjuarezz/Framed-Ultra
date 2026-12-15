@@ -39,12 +39,44 @@ class SpatialGuidanceTest {
     }
 
     @Test
-    fun `quaternion rotation and slerp preserve unit norm without gimbal lock`() {
+    fun `identity quaternion preserves vectors and rotation around Y rotates optical axis accurately`() {
+        val identity = Quaternion.IDENTITY
+        val unchanged = identity.rotateVector(0.3f, -0.4f, -0.8f)
+        assertEquals(0.3f, unchanged[0], 1e-5f)
+        assertEquals(-0.4f, unchanged[1], 1e-5f)
+        assertEquals(-0.8f, unchanged[2], 1e-5f)
+
+        val q = Quaternion.fromAxisAngle(0f, 1f, 0f, 90f)
+        // Rotating -Z by +90 deg around +Y maps (0, 0, -1) -> (-1, 0, 0)
+        val rotated = q.rotateVector(0f, 0f, -1f)
+        assertEquals(-1f, rotated[0], 1e-4f)
+        assertEquals(0f, rotated[1], 1e-4f)
+        assertEquals(0f, rotated[2], 1e-4f)
+        assertEquals(q, identity * q)
+    }
+
+    @Test
+    fun `quaternion rotation and slerp preserve unit norm without gimbal lock at 90 deg pitch`() {
         val pitch89 = Quaternion.fromAxisAngle(1f, 0f, 0f, 89f)
+        val pitch90 = Quaternion.fromAxisAngle(1f, 0f, 0f, 90f)
         val pitch91 = Quaternion.fromAxisAngle(1f, 0f, 0f, 91f)
         val mid = pitch89.slerp(pitch91, 0.5f)
         assertEquals(1f, mid.normSquared(), 1e-4f)
         assertTrue(pitch89.angularDistanceDeg(pitch91) in 1.9f..2.1f)
+
+        // Ensure tracker evaluates cleanly straight at zenith (+90 deg pitch) with zero NaN
+        val tracker = SpatialAnchorTracker()
+        tracker.anchorCandidate(
+            candidate = testCandidate(cx = 500, cy = 500),
+            scanOrientation = pitch90,
+            scanZoomRatio = 1.0f,
+            baseSensorFov = defaultFov
+        )
+        val state = tracker.evaluate(pitch90, timestampMs = 500L)
+        assertFalse(state.deltaYawDeg.isNaN())
+        assertFalse(state.deltaPitchDeg.isNaN())
+        assertFalse(state.rollDeg.isNaN())
+        assertTrue(state.angularErrorDeg < 0.2f)
     }
 
     @Test

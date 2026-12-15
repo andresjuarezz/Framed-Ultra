@@ -12,6 +12,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+class GeminiApiException(
+    val httpCode: Int? = null,
+    val isNetworkError: Boolean = false,
+    override val message: String
+) : IOException(message)
+
 @Serializable
 internal data class GeminiModelsResponse(
     val models: List<GeminiModelItem> = emptyList()
@@ -99,7 +105,11 @@ class GeminiRestClient(
                     val bodyString = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         return@withContext Result.failure(
-                            IOException("Gemini models API returned HTTP ${response.code}")
+                            GeminiApiException(
+                                httpCode = response.code,
+                                isNetworkError = false,
+                                message = "Gemini models API returned HTTP ${response.code}"
+                            )
                         )
                     }
                     val parsed = json.decodeFromString<GeminiModelsResponse>(bodyString)
@@ -120,6 +130,14 @@ class GeminiRestClient(
                         .sortedWith(modelPriorityComparator())
                     Result.success(filtered)
                 }
+            } catch (e: IOException) {
+                Result.failure(
+                    GeminiApiException(
+                        httpCode = null,
+                        isNetworkError = true,
+                        message = e.message ?: "Network I/O error"
+                    )
+                )
             } catch (e: Exception) {
                 Result.failure(e)
             }
@@ -177,7 +195,11 @@ class GeminiRestClient(
                 val bodyString = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(
-                        IOException("Gemini generateContent HTTP ${response.code}")
+                        GeminiApiException(
+                            httpCode = response.code,
+                            isNetworkError = false,
+                            message = "Gemini generateContent HTTP ${response.code}"
+                        )
                     )
                 }
                 val parsed = json.decodeFromString<GenerateContentResponse>(bodyString)
@@ -192,6 +214,14 @@ class GeminiRestClient(
                     )
                 Result.success(text)
             }
+        } catch (e: IOException) {
+            Result.failure(
+                GeminiApiException(
+                    httpCode = null,
+                    isNetworkError = true,
+                    message = e.message ?: "Network I/O error"
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }

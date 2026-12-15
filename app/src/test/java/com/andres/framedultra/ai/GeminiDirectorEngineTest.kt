@@ -189,6 +189,46 @@ class GeminiDirectorEngineTest {
     }
 
     @Test
+    fun `handles HTTP 401 unauthorized cleanly with Spanish message and offline fallback`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{\"error\":{\"code\":401}}"))
+
+        val result = engine.analyzeCompressedScene(
+            base64Jpeg = "ZmFrZQ==",
+            currentZoomRatio = 1.0f,
+            maxZoomRatio = 8.6f,
+            settings = com.andres.framedultra.data.AppSettings(
+                apiKey = "invalid-key-value",
+                selectedModelId = "gemini-4.0-flash"
+            )
+        )
+
+        assertTrue(result.usedOfflineFallback)
+        assertEquals(3, result.candidates.size)
+        assertTrue(result.warningMessage!!.contains("401"))
+        assertTrue(result.warningMessage!!.contains("API key inválida", ignoreCase = true))
+    }
+
+    @Test
+    fun `handles HTTP 429 quota exceeded cleanly with Spanish message and offline fallback`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(429).setBody("{\"error\":{\"code\":429}}"))
+
+        val result = engine.analyzeCompressedScene(
+            base64Jpeg = "ZmFrZQ==",
+            currentZoomRatio = 1.0f,
+            maxZoomRatio = 8.6f,
+            settings = com.andres.framedultra.data.AppSettings(
+                apiKey = "valid-key-quota-hit",
+                selectedModelId = "gemini-4.0-flash"
+            )
+        )
+
+        assertTrue(result.usedOfflineFallback)
+        assertEquals(3, result.candidates.size)
+        assertTrue(result.warningMessage!!.contains("429"))
+        assertTrue(result.warningMessage!!.contains("Cuota", ignoreCase = true))
+    }
+
+    @Test
     fun `frame compressor respects 1024px longest edge with 90 degree rotation`() {
         val (w, h) = FrameCompressor.computeTargetDimensions(
             srcWidth = 4000,
