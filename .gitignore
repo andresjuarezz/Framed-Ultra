@@ -1,0 +1,18 @@
+# Gradle & Build Outputs
+.gradle/
+build/
+app/build/
+captures/
+
+# Local IDE & Environment Secrets
+local.properties
+.idea/
+*.iml
+*.hprof
+*.jks
+*.keystore
+keystore.properties
+
+# OS Files
+.DS_Store
+Thumbs.db
